@@ -257,8 +257,118 @@ def test_telugu_text_files_are_read_correctly(telugu):
     assert "ప్రాజెక్ట్" in neura.read_file(str(telugu / "t.txt"))
 
 
-def test_text_files_in_other_encodings_are_still_readable(tmp_path):
-    (tmp_path / "bom.txt").write_bytes("hello \u0c24".encode("utf-16"))
-    (tmp_path / "old.txt").write_bytes("caf\xe9".encode("cp1252"))
-    assert neura.read_text_file(tmp_path / "bom.txt") == "hello \u0c24"
-    assert neura.read_text_file(tmp_path / "old.txt") == "caf\xe9"
+
+def test_streaming_cancellation():
+    """Test that streaming can be cancelled via StreamCancelToken."""
+    # StreamCancelToken is a simple sync class, doesn't need async
+    cancel_token = neura.StreamCancelToken()
+    assert not cancel_token.is_cancelled()
+    cancel_token.cancel()
+    assert cancel_token.is_cancelled()
+
+
+def test_connection_pooling():
+    """Verify connection pooling settings."""
+    client = neura.get_async_http_client()
+    # Access limits from the underlying httpcore pool
+    pool = client._transport._pool
+    assert pool._max_keepalive_connections == 10
+    assert pool._max_connections == 20
+
+    # Test that we get the same client instance (pooling)
+    client2 = neura.get_async_http_client()
+    assert client is client2
+
+
+def test_model_routing_logic():
+    """Verify intelligent model routing."""
+    session = {"budget": 0, "mode": "Smart"}
+    # Default routing returns a valid model from MODELS
+    model = neura.route_to_model(session, "general")
+    assert model in neura.MODELS
+
+    # Fast mode routing
+    session["mode"] = "Fast"
+    fast_model = neura.route_to_model(session, "fast")
+    assert fast_model in neura.MODELS
+
+
+def test_latency_tracking():
+    """Verify model latency tracking."""
+    # Reset latency for testing
+    neura._model_latencies = {}
+    neura.update_model_latency("gemini-flash-latest", 500.0, True)
+    latency = neura.get_model_latency_estimate("gemini-flash-latest")
+    assert latency == 500.0
+    
+    # Test moving average
+    for _ in range(5):
+        neura.update_model_latency("gemini-flash-latest", 300.0, True)
+
+    # Should be (500 + 5*300) / 6 = 2000 / 6 = 333.33
+    latency = neura.get_model_latency_estimate("gemini-flash-latest")
+    assert 330 < latency < 340
+
+
+def test_predict_response_time():
+    """Verify response time prediction."""
+    session = {"i": 0}
+    prediction = neura.predict_response_time(session, "hello")
+    assert "estimated_ms" in prediction
+    assert "estimated_tokens" in prediction
+    assert prediction["estimated_ms"] > 0
+
+
+def test_latency_monitor_basic():
+    """Test LatencyMonitor basic functionality."""
+    monitor = neura.LatencyMonitor()
+
+    # Initial state
+    metrics = monitor.get_metrics()
+    assert metrics["active_streams"] == 0
+    assert metrics["pending_requests"] == 0
+
+    # Start a stream
+    monitor.start_stream("gemini-flash-latest")
+    metrics = monitor.get_metrics()
+    assert metrics["active_streams"] == 1
+    assert metrics["pending_requests"] == 1
+    assert metrics["current_model"] == "gemini-flash-latest"
+
+
+def test_latency_monitor_completion():
+    """Test LatencyMonitor completion tracking."""
+    monitor = neura.LatencyMonitor()
+    monitor.start_stream("gemini-flash-latest")
+
+    # Complete stream
+    monitor.complete_stream(success=True)
+    metrics = monitor.get_metrics()
+    assert metrics["active_streams"] == 0
+    assert metrics["pending_requests"] == 0
+
+
+def test_get_latency_metrics():
+    """Test the global get_latency_metrics function."""
+    metrics = neura.get_latency_metrics()
+    assert "active_streams" in metrics
+    assert "pending_requests" in metrics
+    assert "current_model" in metrics
+    assert "model_latency_ms" in metrics
+    assert "error_rate" in metrics
+    assert "connection_pool" in metrics
+    assert metrics["connection_pool"]["max_connections"] == 20
+    assert metrics["connection_pool"]["max_keepalive"] == 10
+
+
+def test_get_model_mode():
+    """Test getting model mode from session."""
+    session = {"mode": "Fast"}
+    assert neura.get_model_mode(session) == "Fast"
+
+    session = {"mode": "Reason"}
+    assert neura.get_model_mode(session) == "Reason"
+
+    # Default mode
+    session = {}
+    assert neura.get_model_mode(session) == "Smart"

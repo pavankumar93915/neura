@@ -2481,3 +2481,186 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# =============================================================================
+# STAGE 7: NEURABrain API - Async interface for FastAPI integration
+# =============================================================================
+
+class NEURABrain:
+    """
+    NEURA Brain - Async API for FastAPI integration.
+
+    This class provides a clean interface for the FastAPI backend to use
+    NEURA's core functionality including streaming chat and embeddings.
+    """
+
+    _instance = None
+
+    @classmethod
+    def get_instance(cls) -> "NEURABrain":
+        """Get singleton instance of NEURABrain."""
+        if cls._instance is None:
+            cls._instance = cls()
+        return cls._instance
+
+    def __init__(self):
+        """Initialize NEURABrain instance."""
+        self._client = None
+        self._session = None
+        self._default_model = MODEL
+        self._connected = False
+
+    async def connect(self) -> None:
+        """Connect to Gemini API."""
+        if self._connected:
+            return
+
+        key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        if not key:
+            raise RuntimeError("Set GEMINI_API_KEY environment variable")
+
+        import httpx
+        http_client = httpx.Client(
+            verify=os.environ.get("NEURA_BYPASS_SSL") != "1",
+            limits=httpx.Limits(max_keepalive_connections=10, max_connections=20)
+        )
+
+        self._client = genai.Client(api_key=key, http_options=types.HttpOptions(httpx_client=http_client))
+
+        # Try to get available models
+        try:
+            models = []
+            for m in self._client.models.list():
+                actions = getattr(m, "supported_actions", None) or []
+                if "generateContent" in actions:
+                    models.append(m.name.replace("models/", ""))
+            if models:
+                self._models = list(dict.fromkeys(models))
+        except Exception:
+            self._models = MODELS
+
+        self._connected = True
+
+    async def disconnect(self) -> None:
+        """Disconnect from Gemini API."""
+        if self._client:
+            await self._client.close()
+            self._client = None
+        self._connected = False
+
+    def _get_default_session(self) -> dict:
+        """Get or create default session."""
+        if self._session is None:
+            index = 0
+            try:
+                if MODES["Smart"][0] not in self._models:
+                    self._models.insert(0, MODES["Smart"][0])
+                index = self._models.index(MODES["Smart"][0])
+            except Exception:
+                pass
+
+            budget = 0 if os.environ.get("NEURA_THINK") != "1" else None
+            config = make_config(budget)
+            self._session = {
+                "client": self._client,
+                "config": config,
+                "i": index,
+                "budget": budget,
+                "chat": new_chat(self._client, config, self._models[index]) if self._client else None
+            }
+        return self._session
+
+    async def generate(
+        self,
+        prompt: str,
+        model: str = None,
+        tools: list = None,
+        stream: bool = True,
+        max_tokens: int = 4096,
+        temperature: float = 0.7,
+        context: str = None
+    ) -> AsyncGenerator[str, None]:
+        """
+        Generate a response from NEURA.
+
+        Args:
+            prompt: User message or prompt
+            model: Model to use (default: gemini-2.5-flash)
+            tools: List of tools to enable
+            stream: Whether to stream response
+            max_tokens: Maximum tokens to generate
+            temperature: Sampling temperature
+            context: Optional RAG context to prepend
+
+        Yields:
+            str: Text chunks (streaming) or complete response (non-streaming)
+        """
+        await self.connect()
+
+        model = model or self._default_model
+        session = self._get_default_session()
+
+        # Build full prompt with optional context
+        full_prompt = prompt
+        if context:
+            full_prompt = f"Context from knowledge base:\n{context}\n\nUser question: {prompt}"
+
+        if stream:
+            async for chunk in ask_model_stream_async(session, full_prompt):
+                yield chunk
+        else:
+            # Non-streaming: use sync call wrapped in thread pool to avoid blocking
+            import asyncio
+            loop = asyncio.get_event_loop()
+            response = await loop.run_in_executor(
+                None,
+                lambda: session["chat"].send_message(full_prompt)
+            )
+            yield response.text or "(I have nothing to add.)"
+
+    async def embed(self, text: str) -> list:
+        """
+        Generate embedding for text.
+
+        Args:
+            text: Text to embed
+
+        Returns:
+            List of embedding values
+        """
+        await self.connect()
+
+        # Use Gemini embeddings API - wrap sync call in thread pool
+        import asyncio
+        try:
+            loop = asyncio.get_event_loop()
+            result = await loop.run_in_executor(
+                None,
+                lambda: self._client.models.embed_content(
+                    model="text-embedding-004",
+                    contents=text
+                )
+            )
+            # Extract embedding from response
+            if hasattr(result, 'embeddings') and result.embeddings:
+                emb = result.embeddings[0]
+                if hasattr(emb, 'embedding'):
+                    return list(emb.embedding)
+                return []
+            return []
+        except Exception as e:
+            # Fallback: return zero vector of expected size
+            return [0.0] * 768
+
+    def get_model(self) -> str:
+        """Get current default model."""
+        return self._default_model
+
+    def set_model(self, model: str) -> None:
+        """Set default model."""
+        self._default_model = model
+
+
+# Create module-level instance for backward compatibility
+brain = NEURABrain.get_instance()

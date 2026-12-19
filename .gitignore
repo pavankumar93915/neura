@@ -2,3 +2,10 @@ __pycache__/
 *.db
 *.jsonl
 .env
+.env.local
+node_modules/
+.next/
+dist/
+build/
+*.pyc
+fix_chat*.py

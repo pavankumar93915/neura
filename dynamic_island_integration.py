@@ -11,12 +11,14 @@ Provides a complete voice-first interface that replaces the NeuralCore animation
 """
 import time
 import threading
+import asyncio
 from typing import Optional, Callable, Dict, Any
 
-from PySide6.QtCore import QObject, Signal, QTimer, Slot
+from PySide6.QtCore import QObject, Signal, QTimer, Slot, QThread, QEventLoop
 
 from dynamic_island import DynamicIslandBar
 from neura_voice import VoiceEngine, Speaker
+import neura
 
 
 class DynamicIslandIntegration(QObject):
@@ -29,6 +31,7 @@ class DynamicIslandIntegration(QObject):
     log_message = Signal(str, str)  # (who, message)
     state_changed = Signal(str)     # idle, listening, thinking, speaking, stopped, error
     error_occurred = Signal(str)
+    latency_metrics = Signal(dict)  # Performance metrics for dashboard
 
     def __init__(self, neura_session: dict, neura_ask_stream: Callable,
                  neura_memory_log: Callable, policy_engine=None, audit_logger=None):
@@ -51,9 +54,15 @@ class DynamicIslandIntegration(QObject):
         self._conversation_active = False
         self._pending_text = ""
         self._stream_buffer = ""
+        self._model_mode = "Smart"
 
         # Thread safety
         self._lock = threading.Lock()
+
+        # Metrics timer for periodic updates
+        self._metrics_timer = QTimer()
+        self._metrics_timer.timeout.connect(self._update_latency_metrics)
+        self._metrics_timer.start(1000)  # Update every second
 
         # Setup components
         self._setup_bar()
@@ -129,11 +138,26 @@ class DynamicIslandIntegration(QObject):
 
     def close(self):
         """Clean shutdown."""
+        self._metrics_timer.stop()
         self._stop_voice_engine()
         if self.speaker:
             self.speaker.stop(silent=True)
         if self.bar:
             self.bar.close()
+
+        # Close the async HTTP client
+        async def _close_client():
+            client = neura.get_async_http_client()
+            if client:
+                await client.aclose()
+
+        # Use asyncio to close the client
+        try:
+            loop = asyncio.get_running_loop()
+            asyncio.create_task(_close_client())
+        except RuntimeError:
+            # No running loop, schedule cleanup
+            pass
 
     def _start_voice_engine(self):
         """Start the voice engine in wake word mode."""
@@ -163,6 +187,20 @@ class DynamicIslandIntegration(QObject):
 
         # Emit for any other listeners
         self.state_changed.emit(state)
+
+    def _update_latency_metrics(self):
+        """Update latency metrics for dashboard display."""
+        try:
+            metrics = neura.get_latency_metrics()
+            metrics["model_mode"] = self._model_mode
+            self.latency_metrics.emit(metrics)
+
+            # Update audio visualization based on activity
+            if metrics["active_streams"] > 0:
+                if self.bar:
+                    self.bar.update_audio_level(min(0.8, metrics["active_streams"] * 0.4))
+        except Exception:
+            pass  # Don't let metrics errors break the main flow
 
     # ------------------------------------------------------------ Voice Engine Callbacks
     @Slot(float)
@@ -298,12 +336,19 @@ class DynamicIslandIntegration(QObject):
         self.error_occurred.emit(f"Speech error: {error}")
 
     # ------------------------------------------------------------ Command Processing
-    def _process_command(self, text: str):
+    def _process_command(self, text: str, mode_override: str = None):
         """Process a command through NEURA brain."""
         if self._is_processing:
             return
 
         self._is_processing = True
+
+        # Update model mode if specified
+        if mode_override and mode_override in ["Fast", "Smart", "Reason", "Max"]:
+            self._model_mode = mode_override
+            with self._lock:
+                self.session["mode"] = mode_override
+
         self.set_state("thinking")
 
         # Run in background thread

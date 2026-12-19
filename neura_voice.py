@@ -231,44 +231,6 @@ class Endpointer:
         self.reset()
         return utterance
 
-    def reset(self) -> None:
-        self.active = False
-        self.buf: list = []
-        self.speech_blocks = self.silence_blocks = 0
-        self.pre.clear()
-
-    def feed(self, block):
-        """Add one block. Returns the finished utterance (numpy array) or None."""
-        rms = float(np.sqrt(np.mean(np.square(block, dtype=np.float32))))
-        self.level = rms
-        if self._calibrating > 0:
-            self._calibrating -= 1
-            self.noise = 0.8 * self.noise + 0.2 * rms
-            self.pre.append(block)
-            return None
-        loud = rms > max(self.floor_min, self.noise * self.margin)
-        if not self.active:
-            if not loud:
-                self.noise = 0.95 * self.noise + 0.05 * rms          # learn the background only in quiet
-                self.pre.append(block)
-                return None
-            self.active, self.buf = True, list(self.pre) + [block]
-            self.speech_blocks, self.silence_blocks = 1, 0
-            return None
-        self.buf.append(block)
-        if loud:
-            self.speech_blocks += 1
-            self.silence_blocks = 0
-        else:
-            self.silence_blocks += 1
-        finished = (self.silence_blocks * self.block_s >= self.end_silence
-                    or len(self.buf) * self.block_s >= self.max_len)
-        if not finished:
-            return None
-        utterance = np.concatenate(self.buf) if self.speech_blocks * self.block_s >= self.min_speech else None
-        self.reset()
-        return utterance
-
 
 # ----------------------------------------------------------------------------- speech-to-text
 class LocalSTT:
