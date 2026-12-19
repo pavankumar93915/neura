@@ -15,7 +15,8 @@ from dataclasses import dataclass
 from typing import List, Tuple, Optional, Callable
 
 from PySide6.QtCore import (QEasingCurve, QPoint, QPointF, QPropertyAnimation,
-                            QRect, QRectF, QSize, Qt, QTimer, Signal, QObject)
+                            QRect, QRectF, QSize, Qt, QTimer, Signal, QObject,
+                            Property)
 from PySide6.QtGui import (QBrush, QColor, QFont, QLinearGradient, QPainter,
                            QPen, QPolygonF, QRadialGradient, QPainterPath)
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPushButton,
@@ -1267,9 +1268,9 @@ class DynamicIslandBar(QWidget):
     def set_state_progress(self, value):
         self._state_progress = value
 
-    # Use Q_PROPERTY decorator for Qt animations to work properly
-    expansion_progress = Q_PROPERTY(float, fget=get_expansion_progress, fset=set_expansion_progress, notify=Signal())
-    state_progress = Q_PROPERTY(float, fget=get_state_progress, fset=set_state_progress, notify=Signal())
+    # Qt Property for animations - requires Property() helper, not Python property()
+    expansion_progress = Property(float, get_expansion_progress, set_expansion_progress)
+    state_progress = Property(float, get_state_progress, set_state_progress)
 
     def _update_geometry(self):
         """Update widget geometry based on expansion progress."""
