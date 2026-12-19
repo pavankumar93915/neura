@@ -1,0 +1,16 @@
+# NEURA full install:  python -m pip install -r requirements_full.txt
+google-genai
+rich
+python-docx
+pypdf
+PySide6
+psutil
+send2trash
+pyautogui
+pillow
+sounddevice
+numpy
+edge-tts
+webrtcvad-wheels
+faster-whisper
+pytest
