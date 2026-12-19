@@ -289,6 +289,17 @@ class DynamicIslandBar(QWidget):
         """)
         self._left_layout.addWidget(self._state_label)
 
+        # Metrics label (latency, mode)
+        self._metrics_label = QLabel("")
+        self._metrics_label.setStyleSheet(f"""
+            color: {DIM};
+            font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+            font-size: 10px;
+            font-weight: 400;
+            padding-left: 8px;
+        """)
+        self._left_layout.addWidget(self._metrics_label)
+
         self._main_layout.addLayout(self._left_layout)
 
         # Center - Audio visualization (hidden when collapsed)
@@ -926,6 +937,35 @@ class DynamicIslandBar(QWidget):
         """Update audio visualization level (0.0 to 1.0)."""
         self._audio_energy = max(0.0, min(1.0, level))
 
+    def update_latency_metrics(self, metrics: dict):
+        """Update latency metrics for dashboard display.
+
+        Args:
+            metrics: Dict containing:
+                - active_streams: int
+                - pending_requests: int
+                - current_model: str
+                - model_latency_ms: float
+                - error_rate: float
+                - model_mode: str
+        """
+        if not self._metrics_label:
+            return
+
+        # Format the metrics display
+        mode = metrics.get("model_mode", "Smart")
+        latency = metrics.get("model_latency_ms", 0)
+
+        # Create a compact metric display
+        parts = []
+        if mode:
+            parts.append(f"Mode: {mode}")
+        if latency:
+            parts.append(f"~{int(latency)}ms")
+
+        if parts:
+            self._metrics_label.setText(" | ".join(parts))
+
         # Distribute energy across bars
         now = time.perf_counter()
         if now - self._last_audio_update > 0.033:
@@ -1227,8 +1267,9 @@ class DynamicIslandBar(QWidget):
     def set_state_progress(self, value):
         self._state_progress = value
 
-    expansion_progress = property(get_expansion_progress, set_expansion_progress)
-    state_progress = property(get_state_progress, set_state_progress)
+    # Use Q_PROPERTY decorator for Qt animations to work properly
+    expansion_progress = Q_PROPERTY(float, fget=get_expansion_progress, fset=set_expansion_progress, notify=Signal())
+    state_progress = Q_PROPERTY(float, fget=get_state_progress, fset=set_state_progress, notify=Signal())
 
     def _update_geometry(self):
         """Update widget geometry based on expansion progress."""
