@@ -215,8 +215,8 @@ except ImportError:  # optional: without it, delete is permanent (the user is st
     send2trash = None
 
 # If this model name is rejected, type /models inside NEURA to see what your key can use.
-# Using flash-latest for best balance of speed and quality
-MODEL = os.environ.get("NEURA_MODEL", "gemini-flash-latest")
+# Using gemini-2.5-flash as the default model
+MODEL = os.environ.get("NEURA_MODEL", "gemini-2.5-flash")
 # When Google is busy, NEURA switches to the next model in this list by itself.
 # Includes flash-lite-latest as the fastest fallback option.
 MODELS = list(dict.fromkeys([MODEL, "gemini-flash-latest", "gemini-2.0-flash-exp", "gemini-flash-lite-latest"]))
