@@ -261,7 +261,7 @@ async def ask_skydive_stream(session: dict, text: str, cancel_token=None) -> Asy
         if "certificate" in error_str.lower() or "ssl" in error_str.lower():
             yield f"[STREAM_ERROR: SSL certificate issue with Syam Skydive - {error_str[:100]}]"
         else:
-            yield f"[STREAM_ERROR: {error_str[:200]}"
+            yield f"[STREAM_ERROR: {error_str[:200]}]"
 
 
 # Cancellation token helper
