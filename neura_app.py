@@ -104,8 +104,11 @@ class HudBackground(QWidget):
         self.update()
 
     def paintEvent(self, _event) -> None:  # noqa: N802 (Qt name)
-        p = QPainter(self)
+        # Guard against invalid dimensions that cause UpdateLayeredWindowIndirect errors
         w, h = self.width(), self.height()
+        if w <= 0 or h <= 0:
+            return
+        p = QPainter(self)
         base = QLinearGradient(0, 0, w, h)
         base.setColorAt(0.0, QColor("#030710"))
         base.setColorAt(0.5, QColor("#061526"))
@@ -862,6 +865,8 @@ def main() -> None:
     app = QApplication(sys.argv)
     app.setStyleSheet(STYLE)
     window = MainWindow()
+    # Enable translucent background for custom painted HUD
+    window.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
     window.show()
     if sys.platform == "win32":      # dark title bar on Windows 10/11
         try:
