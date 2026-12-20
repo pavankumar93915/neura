@@ -52,9 +52,14 @@ async def list_models():
     List all available AI models grouped by provider.
     """
     try:
+        import sys
+        # Add project root to path (apps/api/../..)
+        PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        if PROJECT_ROOT not in sys.path:
+            sys.path.insert(0, PROJECT_ROOT)
         from neura import NEURABrain
         brain = NEURABrain.get_instance()
-        current_model = brain.get_model()
+        current_model = brain._model if hasattr(brain, '_model') else os.environ.get("NEURA_MODEL", "gemini-2.5-flash")
         current_provider = brain.get_provider()
     except Exception as e:
         logger.warning(f"Could not get current model from brain: {e}")
@@ -113,6 +118,10 @@ async def select_model(request: SetModelRequest):
     Set the active AI model and provider.
     """
     try:
+        import sys
+        PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        if PROJECT_ROOT not in sys.path:
+            sys.path.insert(0, PROJECT_ROOT)
         from neura import NEURABrain
         brain = NEURABrain.get_instance()
         brain.set_model(request.model_name)
