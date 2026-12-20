@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import {
   Users,
@@ -273,7 +274,7 @@ function AgentCard({
             <StatusIcon className="h-3 w-3 mr-1" />
             {agent.status}
           </Badge>
-        </CardDescription>
+        </div>
         <CardDescription className="mt-1">
           {agent.description}
         </CardDescription>

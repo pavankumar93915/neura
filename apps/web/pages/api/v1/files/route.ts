@@ -10,7 +10,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export async function GET(req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url);
+    const { searchParams } = req.nextUrl.searchParams;
     const fileId = searchParams.get('id');
     const searchQuery = searchParams.get('q');
 
@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url);
+    const { searchParams } = req.nextUrl.searchParams;
     const fileId = searchParams.get('id');
 
     if (!fileId) {

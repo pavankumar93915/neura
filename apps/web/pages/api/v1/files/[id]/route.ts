@@ -10,9 +10,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export async function GET(req: NextRequest) {
   try {
-    const { pathname } = new URL(req.url);
-    const match = pathname.match(/\/api\/v1\/files\/(\d+)/);
-    const fileId = match?.[1];
+    const fileId = req.nextUrl.pathname.split('/').pop();
 
     if (!fileId) {
       return NextResponse.json(
@@ -40,9 +38,7 @@ export async function GET(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const { pathname } = new.URL(req.url);
-    const match = pathname.match(/\/api\/v1\/files\/(\d+)/);
-    const fileId = match?.[1];
+    const fileId = req.nextUrl.pathname.split('/').pop();
 
     if (!fileId) {
       return NextResponse.json(

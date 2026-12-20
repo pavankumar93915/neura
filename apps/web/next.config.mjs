@@ -3,8 +3,8 @@ const nextConfig = {
   // Strict mode for catching potential problems
   reactStrictMode: true,
 
-  // SWC compiler for faster builds
-  swcMinify: true,
+  // SWC compiler for faster builds (disabled due to native binary issues)
+  swcMinify: false,
 
   // Image optimization
   images: {

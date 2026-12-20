@@ -13,6 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { cn } from '@/lib/utils';
 import { Activity, Zap, Cpu, Clock, RefreshCw, CheckCircle } from 'lucide-react';
 
 export default function PerformancePage() {

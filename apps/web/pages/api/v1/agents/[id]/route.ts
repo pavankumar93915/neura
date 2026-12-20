@@ -10,7 +10,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export async function GET(req: NextRequest) {
   try {
-    const { pathname } = new URL(req.url);
+    const pathname = req.nextUrl.pathname;
     const match = pathname.match(/\/api\/v1\/agents\/(\d+)/);
     const agentId = match?.[1];
 
@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const { pathname } = new URL(req.url);
+    const pathname = req.nextUrl.pathname;
     const match = pathname.match(/\/api\/v1\/agents\/(\d+)/);
     const agentId = match?.[1];
 
@@ -78,7 +78,7 @@ export async function PATCH(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const { pathname } = new URL(req.url);
+    const pathname = req.nextUrl.pathname;
     const match = pathname.match(/\/api\/v1\/agents\/(\d+)/);
     const agentId = match?.[1];
 

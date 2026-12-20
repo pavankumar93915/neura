@@ -40,6 +40,7 @@ const Badge = React.forwardRef<HTMLDivElement, BadgeProps>(
     />
   )
 )
+Badge.displayName = 'Badge';
 Badge.displayName = 'Badge'
 
 export { Badge, badgeVariants }

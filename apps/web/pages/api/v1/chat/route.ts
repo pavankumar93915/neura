@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url);
+    const { searchParams } = req.nextUrl.searchParams;
     const sessionId = searchParams.get('session_id');
 
     if (sessionId) {
