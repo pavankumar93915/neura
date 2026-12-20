@@ -57,6 +57,25 @@ class Settings(BaseSettings):
     TASK_TIMEOUT_SECONDS: int = Field(default=60, description="Timeout for tool execution")
     MAX_TOOL_CALLS: int = Field(default=10, description="Maximum tool calls per agent run")
 
+    # Model Configuration - Syam Skydive integration
+    SYAM_SKYDIVE_API_KEY: str = Field(
+        default="",
+        description="API key for Syam Skydive model"
+    )
+    SYAM_SKYDIVE_BASE_URL: str = Field(
+        default="https://api.syamskydive.com/v1",
+        description="Base URL for Syam Skydive API"
+    )
+    SYAM_SKYDIVE_MODEL_NAME: str = Field(
+        default="syam-skydive-llama-3.1-8b",
+        description="Default model name for Syam Skydive"
+    )
+    # Enable/disable Syam Skydive integration
+    ENABLE_SYAM_SKYDIVE: bool = Field(
+        default=False,
+        description="Enable Syam Skydive model as an alternative provider"
+    )
+
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
 

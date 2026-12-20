@@ -104,6 +104,7 @@ app = FastAPI(
     - **Chat**: Stream responses with RAG augmentation
     - **Files**: Upload, parse, and index documents
     - **Knowledge**: Build and search RAG knowledge bases
+    - **Models**: List and configure AI models (including Syam Skydive)
     - **Security**: Tool execution guardrails and audit logging
 
     ## Endpoints:
@@ -111,6 +112,7 @@ app = FastAPI(
     - `/api/v1/agents` - Agent management
     - `/api/v1/files` - File management
     - `/api/v1/knowledge/collections` - RAG collections
+    - `/api/v1/models` - Model listing and configuration
     - `/api/v1/security/audit` - Audit logs
     - `/api/v1/security/policies` - Security policies
     """,
@@ -196,9 +198,11 @@ import routers.agents as agents
 import routers.files as files
 import routers.knowledge as knowledge
 import routers.security as security
+import routers.models as models
 
 app.include_router(chat.router)
 app.include_router(agents.router)
 app.include_router(files.router)
 app.include_router(knowledge.router)
 app.include_router(security.router)
+app.include_router(models.router)

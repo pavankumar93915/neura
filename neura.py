@@ -82,10 +82,19 @@ async def ask_model_stream_async(session: dict, text: str,
     - Model capability awareness
     - Tool call detection in streaming responses
     - Latency tracking for performance dashboard
+    - Syam Skydive provider support
     """
     import httpx
 
     model_idx = session["i"]
+    provider = session.get("provider", "gemini")
+
+    # Check if Syam Skydive is selected and enabled
+    if provider == "syam_skydive" and os.environ.get("ENABLE_SYAM_SKYDRIVE", "").lower() == "true":
+        async for chunk in ask_skydive_stream(session, text, cancel_token):
+            yield chunk
+        return
+
     api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
 
     if not api_key:
@@ -185,6 +194,74 @@ async def ask_model_stream_async(session: dict, text: str,
 
     yield "[STREAM_ERROR: All models busy or unavailable]"
     _latency_monitor.complete_stream(False)
+
+
+async def ask_skydive_stream(session: dict, text: str, cancel_token=None) -> AsyncGenerator[str, None]:
+    """Stream from Syam Skydive OpenAI-compatible API.
+
+    This function provides fallback streaming when Gemini is unavailable
+    or when Syam Skydive is explicitly selected as the provider.
+    """
+    import httpx
+
+    api_key = os.environ.get("SYAM_SKYDIVE_API_KEY", "")
+    base_url = os.environ.get("SYAM_SKYDIVE_BASE_URL", "https://api.syamskydive.com/v1")
+    model_name = os.environ.get("SYAM_SKYDIVE_MODEL_NAME", "syam-skydive-llama-3.1-8b")
+
+    if not api_key:
+        yield "[STREAM_ERROR: Syam Skydive API key not configured. Set SYAM_SKYDIVE_API_KEY.]"
+        return
+
+    client = get_async_http_client()
+
+    url = f"{base_url}/chat/completions"
+
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+
+    payload = {
+        "model": model_name,
+        "messages": [{"role": "user", "content": text}],
+        "stream": True,
+        "temperature": 0.7,
+        "max_tokens": 4096,
+    }
+
+    try:
+        async with client.stream("POST", url, headers=headers, json=payload) as response:
+            async for chunk in response.aiter_text():
+                if cancel_token and cancel_token.is_cancelled():
+                    return
+
+                if not chunk or chunk == "\n":
+                    continue
+
+                # OpenAI streaming format: data: {...}
+                if chunk.startswith("data: "):
+                    chunk = chunk[6:]
+
+                if chunk == "[DONE]":
+                    break
+
+                try:
+                    data = json.loads(chunk)
+                    choices = data.get("choices", [])
+                    if choices:
+                        delta = choices[0].get("delta", {})
+                        content = delta.get("content", "")
+                        if content:
+                            yield content
+                except json.JSONDecodeError:
+                    if chunk.strip():
+                        yield chunk
+    except Exception as e:
+        error_str = str(e)
+        if "certificate" in error_str.lower() or "ssl" in error_str.lower():
+            yield f"[STREAM_ERROR: SSL certificate issue with Syam Skydive - {error_str[:100]}]"
+        else:
+            yield f"[STREAM_ERROR: {error_str[:200]}"
 
 
 # Cancellation token helper
@@ -289,6 +366,16 @@ def _build_model_capabilities():
             "reliability_score": 0.93,
             "capabilities": {"code": True, "reasoning": "high", "vision": True}
         },
+        # Syam Skydive - OpenAI-compatible alternative (when enabled)
+        "syam-skydive-llama-3.1-8b": {
+            "max_tokens": 16000,
+            "supports_thinking": False,
+            "supports_vision": False,
+            "base_rate": 35,
+            "cost_per_1k": 0.0003,
+            "reliability_score": 0.88,
+            "capabilities": {"code": True, "reasoning": "high", "vision": False}
+        },
     }
 
 
@@ -316,13 +403,18 @@ def route_to_model(session: dict, request_type: str = "general") -> str:
 
     Args:
         session: The current session dict (may contain 'budget', 'mode')
-        request_type: Type of request - 'general', 'code', 'vision', 'reasoning', 'fast'
+        request_type: Type of request - 'general', 'code', 'vision', 'reasoning', 'fast', 'syam_skydive'
 
     Returns:
         The model name to use
     """
     budget = session.get("budget", 0)
     mode = session.get("mode", "Smart")
+    provider = session.get("provider", "gemini")
+
+    # Check if Syam Skydive is enabled and selected as provider
+    if provider == "syam_skydive" and os.environ.get("ENABLE_SYAM_SKYDRIVE", "").lower() == "true":
+        return os.environ.get("SYAM_SKYDIVE_MODEL_NAME", "syam-skydive-llama-3.1-8b")
 
     # Priority-based routing
     if request_type == "fast" or mode == "Fast":
@@ -335,7 +427,7 @@ def route_to_model(session: dict, request_type: str = "general") -> str:
         # If all MODELS support thinking, still return the fastest one
         return MODELS[0] if MODELS else "gemini-flash-lite-latest"
 
-    if request_type == "code":
+    if request_type == "code" or request_type == "syam_skydive":
         # Code tasks benefit from higher reasoning capabilities
         preferred = ["gemini-2.0-flash-exp", "gemini-flash-latest", MODEL]
         for model in preferred:
@@ -2509,6 +2601,7 @@ class NEURABrain:
         self._client = None
         self._session = None
         self._default_model = MODEL
+        self._default_provider = "gemini"
         self._connected = False
 
     async def connect(self) -> None:
@@ -2579,7 +2672,8 @@ class NEURABrain:
         stream: bool = True,
         max_tokens: int = 4096,
         temperature: float = 0.7,
-        context: str = None
+        context: str = None,
+        provider: str = None
     ) -> AsyncGenerator[str, None]:
         """
         Generate a response from NEURA.
@@ -2592,6 +2686,7 @@ class NEURABrain:
             max_tokens: Maximum tokens to generate
             temperature: Sampling temperature
             context: Optional RAG context to prepend
+            provider: Provider to use ('gemini' or 'syam_skydive')
 
         Yields:
             str: Text chunks (streaming) or complete response (non-streaming)
@@ -2599,7 +2694,9 @@ class NEURABrain:
         await self.connect()
 
         model = model or self._default_model
+        provider = provider or self._default_provider
         session = self._get_default_session()
+        session["provider"] = provider
 
         # Build full prompt with optional context
         full_prompt = prompt
@@ -2660,6 +2757,14 @@ class NEURABrain:
     def set_model(self, model: str) -> None:
         """Set default model."""
         self._default_model = model
+
+    def get_provider(self) -> str:
+        """Get current default provider."""
+        return self._default_provider
+
+    def set_provider(self, provider: str) -> None:
+        """Set default provider."""
+        self._default_provider = provider
 
 
 # Create module-level instance for backward compatibility
