@@ -56,8 +56,9 @@ async def list_models():
         brain = NEURABrain.get_instance()
         current_model = brain.get_model()
         current_provider = brain.get_provider()
-    except Exception:
-        current_model = process.env.get("NEURA_MODEL", "gemini-2.5-flash") if hasattr(process, 'env') else "gemini-2.5-flash"
+    except Exception as e:
+        logger.warning(f"Could not get current model from brain: {e}")
+        current_model = os.environ.get("NEURA_MODEL", "gemini-2.5-flash")
         current_provider = "gemini"
 
     models_data = {
